@@ -30,19 +30,27 @@ const label=id=>{const p=db.people.find(x=>x.id===id);return p?'８LABO ID '+Str
 const portal='../';
 function gate(message){
  user=null;db=null;if(dlg.open)dlg.close();
- root.innerHTML=`<main class="panel login"><img src="https://8labo.github.io/yorimichi.app.demo/assets/logo.png" alt="よりみち同好会"><h1>８LABO 管理</h1><p>${esc(message)}</p><a href="../">公式アプリへ</a> <a href="../staff.html?v=r8-512">管理メニュー</a></main>`
+ root.innerHTML=`<main class="panel login"><img src="https://8labo.github.io/yorimichi.app.demo/assets/logo.png" alt="よりみち同好会"><h1>８LABO 管理</h1><p>${esc(message)}</p><a href="../">公式アプリへ</a> <a href="../staff.html?v=save9">管理メニュー</a></main>`
 }
 async function call(op,body={}){
  const {data:{session}}=await sb.auth.getSession();
  if(!session||session.user.id!==subject)throw Error('再ログインしてください。');
  const r=await sb.rpc('yorimichi_demo_api',{op,body});
- if(r.error)throw Error(r.error.code==='40001'?'別の画面で更新されました。再読み込みしてください。':'操作権限または通信状態をご確認ください。');
+ if(r.error){
+  const {code,message}=r.error;
+  if(code==='40001')throw Error('別の画面で更新されています。入力内容を控えてから再読み込みしてください。');
+  if(code==='42501'&&!message?.includes('WHERE'))throw Error('この操作を行う権限がありません。ログイン中のアカウントをご確認ください。');
+  if(code==='PGRST301'||code==='PGRST303')throw Error('ログインの有効期限が切れました。再ログインしてください。');
+  if(message==='invalid event')throw Error('イベントの入力内容、定員と予約人数を確認してください。');
+  if(!code)throw Error('通信に失敗しました。保存状況を確認してください。');
+  throw Error('処理を完了できませんでした。管理者にエラー番号をお知らせください（'+code+'）。')
+ }
  return r.data
 }
 async function loadOffice(){
  const r=await call('office');
  permissions=r.permissions||[];
- rights[r.role]=sections.flatMap((k,i)=>(can(k)||(i===10&&r.role===0)||(i===11&&can('logs')))?[i]:[]);
+ rights[r.role]=sections.flatMap((k,i)=>(can(k)||(i===11&&can('logs')))?[i]:[]);
  if(!rights[r.role].length)throw Error('このサービスの管理権限がありません。');
  if(!r.db.events.every(e=>Number.isInteger(e.id)&&e.rows.every(t=>(t.m===undefined||/^[a-f0-9-]{36}$/.test(t.m))&&['予約済み','受付済み','待機中','取消済み','待機取消','返金記録済み'].includes(t.state))))throw Error('イベント情報を確認してください。');
  db=r.db;user={role:r.role,id:'８LABO'};revision=r.revision;
@@ -79,7 +87,7 @@ async function save(action){
   }
   await call('save',{revision,action,cmd,idx,id,value})
  }
- await loadOffice()
+ try{await loadOffice()}catch{throw Object.assign(Error('保存は完了しました。最新情報を読み込むため画面を更新します。'),{saved:true})}
 }
 const list=()=>db.events.slice().sort((a,b)=>(a.iso+a.time).localeCompare(b.iso+b.time));
 const active=r=>['予約済み','受付済み'].includes(r.state),count=e=>e.rows.filter(active).length;
@@ -145,14 +153,14 @@ function content(){
  case 7:return panel('特典・付与履歴','<p>10個で '+yen(db.settings.benefit)+' 分。受付時に1個付与します。</p>'+db.people.map(p=>row(esc(label(p.id))+'　'+p.points+' 個',btn('points:'+p.id,'調整'))).join(''));
  case 8:return panel('ホームのお知らせ',btn('news','新規作成','primary')+db.notices.map((n,i)=>row(esc(n.text),pill(n.live?'掲載中':'非公開')+btn('toggle:'+i,n.live?'非公開にする':'掲載する'))).join(''));
  case 9:return analysis();
- case 10:return panel('８LABO 共通権限','<p><a href="../portal-admin.html?v=r8-512">会員にスタッフの役割を割り当てる →</a></p><p><a href="../yorimichi-permissions.html?v=r8-512">役割別の操作権限を設定する →</a></p><p><a href="../office-accounts.html">事務局アカウント管理へ →</a></p>')
+
  case 11:return (can("defaults")?panel('初期値・特典',btn('settings','設定を編集')+'<p>新規イベント　'+yen(db.settings.price)+' ／ 定員 '+Number(db.settings.max)+'人 ／ 最少 '+Number(db.settings.min)+'人</p>10個特典 '+yen(db.settings.benefit)):'')+(can('logs')?panel('操作履歴（直近300件）',db.logs.map(([d,id,t])=>row(esc(d)+'　'+esc(id),esc(t))).join('')):'')
  }
 }
 function render(){
  syncEvent();
  if(!rights[user.role].includes(tab))throw Error('操作権限がありません');
- root.innerHTML=`<div class="shell"><aside><img src="https://8labo.github.io/yorimichi.app.demo/assets/logo.png" alt="よりみち同好会"><nav>${rights[user.role].map(i=>`<button data-action="tab:${i}" class="${i===tab?'active':''}"><span>${String(i+1).padStart(2,'0')}</span>${titles[i]}</button>`).join('')}</nav></aside><main><header><div>${pill(roles[user.role])}　${esc(user.id)}</div><div class="actions"><a href="../staff.html?v=r8-512">８LABO 管理</a><a href="https://8labo.github.io/yorimichi.app.demo/" target="_blank" rel="noopener">一般画面 ↗</a>${btn('logout','ログアウト')}</div></header><div class="eyebrow">YORIMICHI　／　運営管理</div><div class="row"><h1>${titles[tab]}</h1>${tab<2?btn('new','＋ イベント作成','primary'):''}</div><p class="sub">８LABO 共通ID連携中　／　よりみち同好会の運営データ</p>${content()}</main></div>`;
+ root.innerHTML=`<div class="shell"><aside><img src="https://8labo.github.io/yorimichi.app.demo/assets/logo.png" alt="よりみち同好会"><nav>${rights[user.role].map((i,pos)=>`<button data-action="tab:${i}" class="${i===tab?'active':''}"><span>${String(pos+1).padStart(2,'0')}</span>${titles[i]}</button>`).join('')}</nav></aside><main><header><div>${pill(roles[user.role])}　${esc(user.id)}</div><div class="actions"><a href="../staff.html?v=save9">８LABO 管理</a><a href="https://8labo.github.io/yorimichi.app.demo/" target="_blank" rel="noopener">一般画面 ↗</a>${btn('logout','ログアウト')}</div></header><div class="eyebrow">YORIMICHI　／　運営管理</div><div class="row"><h1>${titles[tab]}</h1>${tab<2?btn('new','＋ イベント作成','primary'):''}</div><p class="sub">８LABO 共通ID連携中　／　よりみち同好会の運営データ</p>${content()}</main></div>`;
  const nav=$('nav');nav.scrollLeft=$('.active').offsetLeft-30
 }
 function csv(rows){
@@ -218,9 +226,17 @@ async function run(command){
 async function execute(fn){
  if(busy)return;busy=true;
  try{
+ const eventForm=dlg.open&&['new','edit'].includes(requestAction?.cmd);
+ const before=eventForm?{events:structuredClone(db.events),selected,tab}:null;
  const action=await fn();
  if(typeof action==='string'){
- try{await save(action)}catch(err){alert(err.message);location.reload();return}
+ try{await save(action)}catch(err){
+  if(before&&!err.saved&&user&&dlg.open){
+   db.events=before.events;selected=before.selected;tab=before.tab;
+   const note=dlg.querySelector('[role=alert]');note.textContent=err.message;note.scrollIntoView({block:'nearest'});return
+  }
+  alert(err.message);location.reload();return
+ }
  dlg.close();render();msg(action)
  }
  }catch(err){const el=dlg.open?dlg.querySelector('[role=alert]'):$('#root [role=alert]');if(el)el.textContent=err.message;else msg(err.message)}
