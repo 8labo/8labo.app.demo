@@ -131,7 +131,7 @@ function roster(){
  const e=current();if(!e||(tab===3&&!shared(e)))return '受付スタッフに共有された公開中のイベントがありません';
  const desk=tab===3,rows=e.rows.filter(r=>!desk||active(r));
  return picker()+panel(e.title,`<div class="row">${pill(status(e))} ${pill(method(e))} 受付済み ${rows.filter(r=>r.state==='受付済み').length} / ${count(e)}人<div class="actions">${desk?btn('scan','QR受付','primary'):btn('add','予約を追加','primary')+btn('csv','CSV出力')}</div></div><input class="pick" id="filter" type="search" placeholder="会員番号で絞り込み">`+
- rows.map(r=>row('<b>'+esc(label(r.m))+'</b>'+pill(r.state)+(desk?'':'　'+yen(r.fee)),desk?(r.state==='予約済み'&&visible(e)?btn('check:'+r.m,'受付する'):''):(r.state==='待機中'?btn('promote:'+r.m,'繰り上げ'):'')+(['予約済み','待機中'].includes(r.state)?btn('cancel:'+r.m,'取り消し','red'):'')+(r.state==='取消済み'&&r.fee&&can('refund')?btn('refund:'+r.m,'返金記録'):'') )).join(''))
+ rows.map(r=>row('<b>'+esc(label(r.m))+'</b>'+pill(r.state)+(r.cancel_source==='self'?' <small>本人取消・未決済</small>':'')+(desk?'':'　'+yen(r.fee)),desk?(r.state==='予約済み'&&visible(e)?btn('check:'+r.m,'受付する'):''):(r.state==='待機中'?btn('promote:'+r.m,'繰り上げ'):'')+(['予約済み','待機中'].includes(r.state)?btn('cancel:'+r.m,'取り消し','red'):'')+(r.state==='取消済み'&&r.fee&&r.payment_status!=='unpaid'&&can('refund')?btn('refund:'+r.m,'返金記録'):'') )).join(''))
 }
 function people(){return panel('会員一覧','<input class="pick" id="filter" placeholder="会員番号で検索">'+db.people.map(p=>{
  const rows=db.events.flatMap(e=>e.rows.filter(r=>r.m===p.id&&active(r)));
@@ -206,7 +206,7 @@ async function run(command){
  case 'desk':case 'book':selected=i;tab=a==='desk'?3:2;return render();
  case 'check':return check(id);
  case 'scan':scan();return;
- case 'add':if(!db.people.length)return msg('登録済みの会員がいません。会員証から利用登録してください。');return modal('予約を追加',select('id','会員番号',db.people.filter(p=>!p.blocked&&!cur.rows.some(r=>r.m===p.id&&!['返金記録済み','待機取消'].includes(r.state))).map(p=>[p.id,label(p.id)]))+num('fee','参加費（円）',cur.price),f=>{
+ case 'add':if(!db.people.length)return msg('登録済みの会員がいません。会員証から利用登録してください。');return modal('予約を追加',select('id','会員番号',db.people.filter(p=>!p.blocked&&!cur.rows.some(r=>r.m===p.id&&!['返金記録済み','待機取消'].includes(r.state)&&!(r.state==='取消済み'&&r.cancel_source==='self'))).map(p=>[p.id,label(p.id)]))+num('fee','参加費（円）',cur.price),f=>{
  if(!visible(cur)||!f.id)throw Error('公開中のイベントと会員を選択してください。');
  if(db.people.find(p=>p.id===f.id)?.blocked)throw Error('会員の利用が停止されています。');const state=count(cur)>=cur.max?'待機中':'予約済み';cur.rows.push({m:f.id,fee:+f.fee,state});return state+'　'+label(f.id)});
  case 'cancel':return ask('予約を取り消しますか？',()=>{r.state=r.state==='待機中'?'待機取消':r.fee?'取消済み':'返金記録済み';return '取消　'+label(id)});
