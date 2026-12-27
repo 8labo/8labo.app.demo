@@ -2,9 +2,13 @@
 const $=s=>document.querySelector(s),root=$('#root'),dlg=$('dialog');
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const yen=n=>'¥'+Number(n).toLocaleString('ja-JP'),sum=a=>a.reduce((x,y)=>x+y,0);
-const roles=['代表管理者','運営管理者','当日スタッフ'],titles=['ダッシュボード','イベント管理','予約管理','当日受付','会員管理','企業管理','売上管理','スタンプ管理','お知らせ管理','データ分析','スタッフ管理','システム設定'];
-const rights=[titles.map((_,i)=>i),[0,1,2,3,4,6,7,8,9],[3]];
-const btn=(a,t,cl='')=>`<button type="button" data-action="${a}" class="${cl}">${esc(t)}</button>`;
+const roles=['全体管理者','サービス管理者','サービススタッフ','ゲストスタッフ'],titles=['ダッシュボード','イベント管理','予約管理','当日受付','会員管理','企業管理','売上管理','スタンプ管理','お知らせ管理','データ分析','スタッフ管理','システム設定'];
+const rights={},sections=['dash','events','bookings','desk','people','firms','sales','stamps','notices','analysis','admin','defaults'];
+let permissions=[],requestAction;
+const can=k=>permissions.includes(k);
+const allowed=a=>['close','logout'].includes(a)||can(({dup:'new',book:'bookings',history:'people',scan:'check'})[a]||a);
+const shared=e=>visible(e)&&(can('allDesk')||e.desk==='有効');
+const btn=(a,t,cl='')=>!allowed(a.split(':')[0])?'':`<button type="button" data-action="${a}" class="${cl}">${esc(t)}</button>`;
 const field=(name,title,value='',type='text',attrs='required maxlength="100"')=>`<label>${title}<input name="${name}" value="${esc(value)}" type="${type}" ${attrs}></label>`;
 const num=(name,title,v,min=0,max=10000000)=>field(name,title,v,'number','required min='+min+' max='+max);
 const options=(list,val)=>list.map(([v,l])=>`<option value="${esc(v)}" ${String(val)===String(v)?'selected':''}>${esc(l)}</option>`).join('');
@@ -37,11 +41,13 @@ async function call(op,body={}){
 }
 async function loadOffice(){
  const r=await call('office');
- if(!rights[r.role])throw Error('このサービスの管理権限がありません。');
- if(!r.db.events.every(e=>Number.isInteger(e.id)&&e.rows.every(t=>/^[a-f0-9-]{36}$/.test(t.m)&&['予約済み','受付済み','待機中','取消済み','待機取消','返金記録済み'].includes(t.state))))throw Error('イベント情報を確認してください。');
+ permissions=r.permissions||[];
+ rights[r.role]=sections.flatMap((k,i)=>(can(k)||(i===10&&r.role===0)||(i===11&&can('logs')))?[i]:[]);
+ if(!rights[r.role].length)throw Error('このサービスの管理権限がありません。');
+ if(!r.db.events.every(e=>Number.isInteger(e.id)&&e.rows.every(t=>(t.m===undefined||/^[a-f0-9-]{36}$/.test(t.m))&&['予約済み','受付済み','待機中','取消済み','待機取消','返金記録済み'].includes(t.state))))throw Error('イベント情報を確認してください。');
  db=r.db;user={role:r.role,id:'８LABO'};revision=r.revision;
  if(!rights[user.role].includes(tab))tab=rights[user.role][0];
- if(!db.events.some(e=>e.id===selected))selected=db.events[0]?.id??0;
+ syncEvent();
 }
 async function boot(){
  try{
@@ -57,8 +63,21 @@ async function boot(){
 async function save(action){
  if(pendingCheck){const body=pendingCheck;pendingCheck=null;await call('check',{revision,...body})}
  else {
-  const {events,notices,settings,firms,people}=db;
-  await call('save',{revision,action,db:{events,notices,settings,firms,people:people.map(({id,points,blocked})=>({id,points,blocked}))}})
+  const {cmd,id,row}=requestAction;
+  let idx=selected,value=true;
+  switch(cmd){
+   case 'new':case 'edit':{const {expense,rows,...fields}=current();value=fields;break}
+   case 'add':value=current().rows.at(-1);break;
+   case 'cancel':case 'promote':case 'refund':value=row;break;
+   case 'cost':idx=+id;value=db.events.find(x=>x.id===idx).expense;break;
+   case 'points':value=db.people.find(x=>x.id===id).points;break;
+   case 'firm':value=db.firms.at(-1);break;
+   case 'change':idx=+id;value=db.firms[idx].balance;break;
+   case 'news':value=db.notices[0].text;break;
+   case 'toggle':idx=+id;break;
+   case 'settings':value=db.settings;break;
+  }
+  await call('save',{revision,action,cmd,idx,id,value})
  }
  await loadOffice()
 }
@@ -67,16 +86,18 @@ const active=r=>['予約済み','受付済み'].includes(r.state),count=e=>e.row
 const gross=e=>sum(e.rows.filter(active).map(r=>r.fee)),profit=e=>gross(e)-sum(e.expense)-sum(e.rows.filter(active).map(r=>Math.round(r.fee*.036)));
 const visible=e=>e.state==='公開'||(e.state==='予約公開'&&new Date(e.release+'+09:00')<=new Date());
 function status(e){return !visible(e)?e.state:count(e)>=e.max?'満員':count(e)>=e.min?'開催決定':'あと'+(e.min-count(e))+'人'}
-const eventOptions=()=>list().map(e=>[e.id,e.iso+'　'+e.title]);
+const choices=()=>tab===3?list().filter(shared):list();
+function syncEvent(){if(!choices().some(e=>e.id===selected))selected=choices()[0]?.id??0}
+const eventOptions=()=>choices().map(e=>[e.id,e.iso+'　'+e.title]);
 const picker=()=>'<select class="pick" aria-label="対象イベント" id="pick">'+options(eventOptions(),selected)+'</select>';
 const meter=e=>`<div class="meter"><small>予約 ${count(e)} / ${Number(e.max)} 人</small><progress max="${Number(e.max)}" value="${count(e)}"></progress></div>`;
 const eventName=e=>`<small>${esc(e.iso)}　${esc(e.time)}　／　${esc(cats[Number(e.kind)])}</small><b>${esc(e.title)}</b>${esc(e.place)}`;
 const entry=(e,tools)=>row(eventName(e),pill(status(e),count(e)<e.min)+meter(e)+tools);
 function dash(){
  let all=list().filter(visible),n=sum(all.map(count)),need=all.filter(e=>count(e)<e.min);
- return stats([['公開イベント',all.length+' 件'],['予約総数',n+' 人'],['開催判断待ち',need.length+' 件'],['会員',db.people.length+' 人']])+
+ return stats([['公開イベント',all.length+' 件'],['予約総数',n+' 人'],['開催判断待ち',need.length+' 件'],['会員',db.total+' 人']])+
  panel('開催判断待ち',need.map(e=>entry(e,btn('edit:'+e.id,'確認'))).join(''))+
- panel('開催予定',all.map(e=>entry(e,btn('desk:'+e.id,'受付へ'))).join(''))
+ panel('開催予定',all.map(e=>entry(e,shared(e)?btn('desk:'+e.id,'受付へ'):'')).join(''))
 }
 function eventsTab(){return panel('日程順　／　全 '+list().length+' 件',list().map(e=>entry(e,btn('edit:'+e.id,'編集')+btn('dup:'+e.id,'複製')+btn('book:'+e.id,'名簿'))).join(''))}
 function edit(e,dup){
@@ -96,14 +117,14 @@ function edit(e,dup){
 }
 const current=()=>list().find(e=>e.id===selected);
 function roster(){
- const e=current();if(!e)return '受付スタッフに共有された公開中のイベントがありません';
+ const e=current();if(!e||(tab===3&&!shared(e)))return '受付スタッフに共有された公開中のイベントがありません';
  const desk=tab===3,rows=e.rows.filter(r=>!desk||active(r));
  return picker()+panel(e.title,`<div class="row">${pill(status(e))} 受付済み ${rows.filter(r=>r.state==='受付済み').length} / ${count(e)}人<div class="actions">${desk?btn('scan','QR受付','primary'):btn('add','予約を追加','primary')+btn('csv','CSV出力')}</div></div><input class="pick" id="filter" type="search" placeholder="会員番号で絞り込み">`+
- rows.map(r=>row('<b>'+esc(label(r.m))+'</b>'+pill(r.state)+(desk?'':'　'+yen(r.fee)),desk?(r.state==='予約済み'&&visible(e)?btn('check:'+r.m,'受付する'):''):(r.state==='待機中'?btn('promote:'+r.m,'繰り上げ'):'')+(['予約済み','待機中'].includes(r.state)?btn('cancel:'+r.m,'取り消し','red'):'')+(r.state==='取消済み'&&r.fee&&user.role===0?btn('refund:'+r.m,'返金記録'):'') )).join(''))
+ rows.map(r=>row('<b>'+esc(label(r.m))+'</b>'+pill(r.state)+(desk?'':'　'+yen(r.fee)),desk?(r.state==='予約済み'&&visible(e)?btn('check:'+r.m,'受付する'):''):(r.state==='待機中'?btn('promote:'+r.m,'繰り上げ'):'')+(['予約済み','待機中'].includes(r.state)?btn('cancel:'+r.m,'取り消し','red'):'')+(r.state==='取消済み'&&r.fee&&can('refund')?btn('refund:'+r.m,'返金記録'):'') )).join(''))
 }
 function people(){return panel('会員一覧','<input class="pick" id="filter" placeholder="会員番号で検索">'+db.people.map(p=>{
  const rows=db.events.flatMap(e=>e.rows.filter(r=>r.m===p.id&&active(r)));
- return row('<b>'+esc(label(p.id))+'</b>参加 '+rows.filter(r=>r.state==='受付済み').length+'回 ・ '+p.points+' スタンプ',pill(p.blocked?'停止中':'有効',p.blocked)+btn('history:'+p.id,'履歴')+(user.role===0?btn('block:'+p.id,p.blocked?'再開':'利用停止'):''))
+ return row('<b>'+esc(label(p.id))+'</b>参加 '+rows.filter(r=>r.state==='受付済み').length+'回 ・ '+p.points+' スタンプ',pill(p.blocked?'停止中':'有効',p.blocked)+btn('history:'+p.id,'履歴')+(can('block')?btn('block:'+p.id,p.blocked?'再開':'利用停止'):''))
  }).join(''))}
 function sales(){
  const arr=list().filter(e=>e.state!=='下書き');
@@ -124,11 +145,12 @@ function content(){
  case 7:return panel('特典・付与履歴','<p>10個で '+yen(db.settings.benefit)+' 分。受付時に1個付与します。</p>'+db.people.map(p=>row(esc(label(p.id))+'　'+p.points+' 個',btn('points:'+p.id,'調整'))).join(''));
  case 8:return panel('ホームのお知らせ',btn('news','新規作成','primary')+db.notices.map((n,i)=>row(esc(n.text),pill(n.live?'掲載中':'非公開')+btn('toggle:'+i,n.live?'非公開にする':'掲載する'))).join(''));
  case 9:return analysis();
- case 10:return panel('８LABO 共通権限','<p>システム管理者と、よりみち同好会のサービス管理者が運営できます。事務局アカウントには、よりみち専用の権限を個別に設定してください。</p><p>当日受付権限で表示されるのは、公開中かつ「受付スタッフに共有」が有効なイベントだけです。</p><a href="../office-accounts.html">事務局アカウント管理へ →</a>')
- case 11:return panel('初期値・特典',btn('settings','設定を編集')+'<p>新規イベント　'+yen(db.settings.price)+' ／ 定員 '+Number(db.settings.max)+'人 ／ 最少 '+Number(db.settings.min)+'人</p>10個特典 '+yen(db.settings.benefit))+panel('操作履歴（直近300件）',db.logs.map(([d,id,t])=>row(esc(d)+'　'+esc(id),esc(t))).join(''))
+ case 10:return panel('８LABO 共通権限','<p><a href="../portal-admin.html">会員にスタッフの役割を割り当てる →</a></p><p><a href="../yorimichi-permissions.html">役割別の操作権限を設定する →</a></p><p><a href="../office-accounts.html">事務局アカウント管理へ →</a></p>')
+ case 11:return (can("defaults")?panel('初期値・特典',btn('settings','設定を編集')+'<p>新規イベント　'+yen(db.settings.price)+' ／ 定員 '+Number(db.settings.max)+'人 ／ 最少 '+Number(db.settings.min)+'人</p>10個特典 '+yen(db.settings.benefit)):'')+(can('logs')?panel('操作履歴（直近300件）',db.logs.map(([d,id,t])=>row(esc(d)+'　'+esc(id),esc(t))).join('')):'')
  }
 }
 function render(){
+ syncEvent();
  if(!rights[user.role].includes(tab))throw Error('操作権限がありません');
  root.innerHTML=`<div class="shell"><aside><img src="https://8labo.github.io/yorimichi.app.demo/assets/logo.png" alt="よりみち同好会"><nav>${rights[user.role].map(i=>`<button data-action="tab:${i}" class="${i===tab?'active':''}"><span>${String(i+1).padStart(2,'0')}</span>${titles[i]}</button>`).join('')}</nav></aside><main><header><div>${pill(roles[user.role])}　${esc(user.id)}</div><div class="actions"><a href="../staff.html">８LABO 管理</a><a href="https://8labo.github.io/yorimichi.app.demo/" target="_blank" rel="noopener">一般画面 ↗</a>${btn('logout','ログアウト')}</div></header><div class="eyebrow">YORIMICHI　／　運営管理</div><div class="row"><h1>${titles[tab]}</h1>${tab<2?btn('new','＋ イベント作成','primary'):''}</div><p class="sub">８LABO 共通ID連携中　／　よりみち同好会の運営データ</p>${content()}</main></div>`;
  const nav=$('nav');nav.scrollLeft=$('.active').offsetLeft-30
@@ -160,13 +182,14 @@ async function scan(){
 }
 function ask(t,fn){modal(t,'<p>この操作を記録します。</p>',fn,'確定する')}
 async function run(command){
- const [a,id]=command.split(':'),i=+id,e=db.events[i],p=db.people.find(x=>x.id===id),cur=current(),r=cur?.rows.find(x=>x.m===id&&['予約済み','待機中','取消済み'].includes(x.state));
+ const [a,id]=command.split(':'),i=+id,e=db.events.find(x=>x.id===i),p=db.people.find(x=>x.id===id),cur=current(),r=cur?.rows.find(x=>x.m===id&&['予約済み','待機中','取消済み'].includes(x.state));
  if(a==='logout'){await sb.auth.signOut({scope:'local'});return location.replace('../')}
  if(a==='close')return dlg.close();
  if(a==='tab'){if(!rights[user.role].includes(i))return;tab=i;render();scrollTo(0,0);return}
  if(!rights[user.role].includes(tab))return;
  const allow={new:[0,1],edit:[0,1],dup:[1],desk:[0],book:[1],check:[3],scan:[3],add:[2],cancel:[2],promote:[2],refund:[2],csv:[2],history:[4],block:[4],firm:[5],change:[5],salescsv:[6],cost:[6],points:[7],news:[8],toggle:[8],settings:[11]};
- if(!allow[a]?.includes(tab)||(['refund','block'].includes(a)&&user.role!==0))return;
+ if(!allow[a]?.includes(tab)||!allowed(a))return;
+ requestAction={cmd:a==='dup'?'new':a,id,row:cur?.rows.indexOf(r)};
  switch(a){
  case 'edit':case 'dup':case 'new':return edit(e,a==='dup');
  case 'desk':case 'book':selected=i;tab=a==='desk'?3:2;return render();
@@ -209,3 +232,4 @@ document.addEventListener('change',ev=>{if(ev.target.id==='pick'){selected=+ev.t
 document.addEventListener('input',ev=>{if(ev.target.id==='filter')document.querySelectorAll('.item').forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(ev.target.value.trim().toLowerCase()))});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 boot();
+
