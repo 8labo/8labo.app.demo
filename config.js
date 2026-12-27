@@ -1,8 +1,8 @@
 window.EIGHTLABO_CONFIG = {
   supabaseUrl: 'https://uksoinulgbchzvvbcezi.supabase.co',
   supabasePublishableKey: 'sb_publishable_fm6TZ6GTN8papKDtKakX9w_O5Vf8Oax',
-  serviceUrls: { ACADEMY: 'https://8labo.github.io/8labo-academy.app.demo2/', BIZFIT: 'https://8labo.github.io/bizfit-club.app.demo2/' },
-  adminUrls: { PORTAL: 'https://8labo.github.io/8labo.app.demo/staff.html', COMMON: 'https://8labo.github.io/8labo.app.demo/admin.html', EXPORT: 'https://8labo.github.io/8labo.app.demo/data-export.html', ACADEMY: 'https://8labo.github.io/8labo-academy.app.demo2/admin.html', BIZFIT: 'https://8labo.github.io/bizfit-club.app.demo2/admin.html' }
+  serviceUrls: { YORIMICHI: 'https://8labo.github.io/yorimichi.app.demo/', ACADEMY: 'https://8labo.github.io/8labo-academy.app.demo2/', BIZFIT: 'https://8labo.github.io/bizfit-club.app.demo2/' },
+  adminUrls: { YORIMICHI: 'https://8labo.github.io/8labo.app.demo/yorimichi-admin/', PORTAL: 'https://8labo.github.io/8labo.app.demo/staff.html', COMMON: 'https://8labo.github.io/8labo.app.demo/admin.html', EXPORT: 'https://8labo.github.io/8labo.app.demo/data-export.html', ACADEMY: 'https://8labo.github.io/8labo-academy.app.demo2/admin.html', BIZFIT: 'https://8labo.github.io/bizfit-club.app.demo2/admin.html' }
 };
 (function(){
  const wireServiceLinks=()=>{const urls=window.EIGHTLABO_CONFIG?.serviceUrls;if(!urls)return;document.querySelectorAll('[data-code]').forEach(card=>{const code=card.dataset.code,url=urls[code];if(!url)return;card.setAttribute('role','link');card.setAttribute('tabindex','0');card.setAttribute('aria-label',`${code}を開く`);const open=()=>location.href=url;card.addEventListener('click',open);card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}})})};
