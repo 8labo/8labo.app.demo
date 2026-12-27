@@ -89,9 +89,11 @@ async function save(action){
  }
  try{await loadOffice()}catch{throw Object.assign(Error('保存は完了しました。最新情報を読み込むため画面を更新します。'),{saved:true})}
 }
+const method=e=>e.price===0?'無料':e.payment_method==='online'?'事前オンライン決済':'現地現金払い';
+const methods=[['cash','現地現金払い'],['online','事前オンライン決済（準備中）']];
 const list=()=>db.events.slice().sort((a,b)=>(a.iso+a.time).localeCompare(b.iso+b.time));
 const active=r=>['予約済み','受付済み'].includes(r.state),count=e=>e.rows.filter(active).length;
-const gross=e=>sum(e.rows.filter(active).map(r=>r.fee)),profit=e=>gross(e)-sum(e.expense)-sum(e.rows.filter(active).map(r=>Math.round(r.fee*.036)));
+const gross=e=>sum(e.rows.filter(active).map(r=>r.fee)),profit=e=>gross(e)-sum(e.expense)-sum(e.rows.filter(active).map(r=>e.payment_method==='online'?Math.round(r.fee*.036):0));
 const visible=e=>e.state==='公開'||(e.state==='予約公開'&&new Date(e.release+'+09:00')<=new Date());
 function status(e){return !visible(e)?e.state:count(e)>=e.max?'満員':count(e)>=e.min?'開催決定':'あと'+(e.min-count(e))+'人'}
 const choices=()=>tab===3?list().filter(shared):list();
@@ -100,7 +102,7 @@ const eventOptions=()=>choices().map(e=>[e.id,e.iso+'　'+e.title]);
 const picker=()=>'<select class="pick" aria-label="対象イベント" id="pick">'+options(eventOptions(),selected)+'</select>';
 const meter=e=>`<div class="meter"><small>予約 ${count(e)} / ${Number(e.max)} 人</small><progress max="${Number(e.max)}" value="${count(e)}"></progress></div>`;
 const eventName=e=>`<small>${esc(e.iso)}　${esc(e.time)}　／　${esc(cats[Number(e.kind)])}</small><b>${esc(e.title)}</b>${esc(e.place)}`;
-const entry=(e,tools)=>row(eventName(e),pill(status(e),count(e)<e.min)+meter(e)+tools);
+const entry=(e,tools)=>row(eventName(e),pill(status(e),count(e)<e.min)+pill(method(e))+meter(e)+tools);
 function dash(){
  let all=list().filter(visible),n=sum(all.map(count)),need=all.filter(e=>count(e)<e.min);
  return stats([['公開イベント',all.length+' 件'],['予約総数',n+' 人'],['開催判断待ち',need.length+' 件'],['会員',db.total+' 人']])+
@@ -110,14 +112,15 @@ function dash(){
 function eventsTab(){return panel('日程順　／　全 '+list().length+' 件',list().map(e=>entry(e,btn('edit:'+e.id,'編集')+btn('dup:'+e.id,'複製')+btn('book:'+e.id,'名簿'))).join(''))}
 function edit(e,dup){
  const s=db.settings,newItem=!e||dup;
- e=e||{title:'',time:'19:00–20:00',max:s.max,min:s.min,price:s.price,kind:0,c:2,door:true,guests:2,rows:[]};
+ e=e||{title:'',time:'19:00–20:00',max:s.max,min:s.min,price:s.price,kind:0,c:2,door:true,guests:2,rows:[],payment_method:s.payment_method||'cash'};
  const [start,end]=e.time.split('–');
  modal(newItem?'イベントを作成':'イベントを編集',field('title','イベント名',e.title)+
  '<div class="form">'+field('iso','開催日',e.iso,'date')+select('kind','カテゴリー',cats.map((c,i)=>[i,c]),e.kind)+field('start','開始',start,'time')+field('end','終了',end,'time')+'</div>'+
  field('place','会場',e.place)+'<label>紹介文<textarea name="desc" required maxlength="700">'+esc(e.desc)+'</textarea></label>'+field('items','持ち物',e.items||'特になし')+
- '<div class="form">'+num('price','事前料金（円）',e.price)+select('door','当日参加（＋500円）',['可','不可'],e.door?'可':'不可')+num('min','最少催行人数',e.min,1,999)+num('max','定員',e.max,1,999)+num('guests','同伴上限',e.guests,0,99)+select('insurance','保険',['任意加入','取り扱いなし','全員加入・料金込み','全員加入・別途'],e.insurance)+select('level','運動強度',['なし','軽め','中','高'],e.level)+select('c','写真',['体育館','海辺','ヨガ','コーヒー'].map((v,i)=>[i,v]),e.c)+select('desk','受付スタッフに共有',['無効','有効'],e.desk)+select('state','公開状態',['下書き','予約公開','公開','中止'],newItem?'下書き':e.state)+field('release','公開日時（日本時間）',e.release,'datetime-local','')+'</div><small>「公開」で一般画面に掲載します。中止にしても送金・返金は発生しません。</small>',f=>{
+ '<div class="form">'+num('price','予約参加料金（円）',e.price)+select('payment_method','支払い方法',methods,e.payment_method||s.payment_method||'cash')+select('door','当日参加（＋500円）',['可','不可'],e.door?'可':'不可')+num('min','最少催行人数',e.min,1,999)+num('max','定員',e.max,1,999)+num('guests','同伴上限',e.guests,0,99)+select('insurance','保険',['任意加入','取り扱いなし','全員加入・料金込み','全員加入・別途'],e.insurance)+select('level','運動強度',['なし','軽め','中','高'],e.level)+select('c','写真',['体育館','海辺','ヨガ','コーヒー'].map((v,i)=>[i,v]),e.c)+select('desk','受付スタッフに共有',['無効','有効'],e.desk)+select('state','公開状態',['下書き','予約公開','公開','中止'],newItem?'下書き':e.state)+field('release','公開日時（日本時間）',e.release,'datetime-local','')+'</div><small>「公開」で一般画面に掲載します。中止にしても送金・返金は発生しません。</small>',f=>{
  if(!f.title.trim()||!f.place.trim()||f.start>=f.end||+f.min>+f.max||(!newItem&&count(e)>+f.max))throw Error('名称・会場・開始終了時刻・定員を確認してください。');
  if(f.state==='予約公開'&&(!f.release||f.release>=f.iso+'T'+f.start))throw Error('開始より前の公開日時を指定してください。');
+ if(!newItem&&e.rows.length&&f.payment_method!==(e.payment_method||'cash'))throw Error('予約履歴があるイベントの支払い方法は変更できません。');
  const target=newItem?{id:db.events.length,rows:[],expense:[0,0,0,0]}:e;
  for(const k of ['kind','c','price','guests','min','max'])f[k]=Number(f[k]);
  Object.assign(target,f,{door:f.door==='可',time:f.start+'–'+f.end,day:+f.iso.slice(-2)});
@@ -127,7 +130,7 @@ const current=()=>list().find(e=>e.id===selected);
 function roster(){
  const e=current();if(!e||(tab===3&&!shared(e)))return '受付スタッフに共有された公開中のイベントがありません';
  const desk=tab===3,rows=e.rows.filter(r=>!desk||active(r));
- return picker()+panel(e.title,`<div class="row">${pill(status(e))} 受付済み ${rows.filter(r=>r.state==='受付済み').length} / ${count(e)}人<div class="actions">${desk?btn('scan','QR受付','primary'):btn('add','予約を追加','primary')+btn('csv','CSV出力')}</div></div><input class="pick" id="filter" type="search" placeholder="会員番号で絞り込み">`+
+ return picker()+panel(e.title,`<div class="row">${pill(status(e))} ${pill(method(e))} 受付済み ${rows.filter(r=>r.state==='受付済み').length} / ${count(e)}人<div class="actions">${desk?btn('scan','QR受付','primary'):btn('add','予約を追加','primary')+btn('csv','CSV出力')}</div></div><input class="pick" id="filter" type="search" placeholder="会員番号で絞り込み">`+
  rows.map(r=>row('<b>'+esc(label(r.m))+'</b>'+pill(r.state)+(desk?'':'　'+yen(r.fee)),desk?(r.state==='予約済み'&&visible(e)?btn('check:'+r.m,'受付する'):''):(r.state==='待機中'?btn('promote:'+r.m,'繰り上げ'):'')+(['予約済み','待機中'].includes(r.state)?btn('cancel:'+r.m,'取り消し','red'):'')+(r.state==='取消済み'&&r.fee&&can('refund')?btn('refund:'+r.m,'返金記録'):'') )).join(''))
 }
 function people(){return panel('会員一覧','<input class="pick" id="filter" placeholder="会員番号で検索">'+db.people.map(p=>{
@@ -137,7 +140,7 @@ function people(){return panel('会員一覧','<input class="pick" id="filter" p
 function sales(){
  const arr=list().filter(e=>e.state!=='下書き');
  return stats([['予約額',yen(sum(arr.map(gross)))],['経費',yen(sum(arr.map(e=>sum(e.expense))))],['概算利益',yen(sum(arr.map(profit)))],['受付人数',sum(arr.map(e=>e.rows.filter(r=>r.state==='受付済み').length))]])+
- panel('イベント別収支','<p class="sub">有効予約額から経費と決済手数料（カード3.6%想定）を差し引いた見込み額です。実際の入金とは連動しません。中止分は取消処理まで残ります。</p>'+btn('salescsv','CSV出力')+arr.map(e=>row(eventName(e),'予約 '+yen(gross(e))+' ／ 経費 '+yen(sum(e.expense))+' ／ 利益 '+yen(profit(e))+btn('cost:'+e.id,'経費入力'))).join(''))
+ panel('イベント別収支','<p class="sub">有効予約額から経費とオンライン決済手数料（カード3.6%想定、現金は0円）を差し引いた見込み額です。実際の入金とは連動しません。中止分は取消処理まで残ります。</p>'+btn('salescsv','CSV出力')+arr.map(e=>row(eventName(e),'予約 '+yen(gross(e))+' ／ 経費 '+yen(sum(e.expense))+' ／ 利益 '+yen(profit(e))+btn('cost:'+e.id,'経費入力'))).join(''))
 }
 function analysis(){
  const arr=list().filter(visible);
@@ -154,7 +157,7 @@ function content(){
  case 8:return panel('ホームのお知らせ',btn('news','新規作成','primary')+db.notices.map((n,i)=>row(esc(n.text),pill(n.live?'掲載中':'非公開')+btn('toggle:'+i,n.live?'非公開にする':'掲載する'))).join(''));
  case 9:return analysis();
 
- case 11:return (can("defaults")?panel('初期値・特典',btn('settings','設定を編集')+'<p>新規イベント　'+yen(db.settings.price)+' ／ 定員 '+Number(db.settings.max)+'人 ／ 最少 '+Number(db.settings.min)+'人</p>10個特典 '+yen(db.settings.benefit)):'')+(can('logs')?panel('操作履歴（直近300件）',db.logs.map(([d,id,t])=>row(esc(d)+'　'+esc(id),esc(t))).join('')):'')
+ case 11:return (can("defaults")?panel('初期値・特典',btn('settings','設定を編集')+'<p>標準支払い方法：'+esc(db.settings.payment_method==='online'?'事前オンライン決済（準備中）':'現地現金払い')+'<br>新規イベント　'+yen(db.settings.price)+' ／ 定員 '+Number(db.settings.max)+'人 ／ 最少 '+Number(db.settings.min)+'人</p>10個特典 '+yen(db.settings.benefit)):'')+(can('logs')?panel('操作履歴（直近300件）',db.logs.map(([d,id,t])=>row(esc(d)+'　'+esc(id),esc(t))).join('')):'')
  }
 }
 function render(){
@@ -220,7 +223,7 @@ async function run(command){
  return modal(p?label(id):item.name,num('amount','増減（消費はマイナス）',0,-item[k])+field('reason','理由'),f=>{item[k]+=+f.amount;return (p?id:item.name)+' '+f.amount+' '+f.reason})}
  case 'news':return modal('お知らせを作成',field('text','一般画面の掲載文'),f=>{db.notices.unshift({text:f.text,live:false});return 'お知らせ作成'});
  case 'toggle':db.notices[i].live=!db.notices[i].live;return '掲載状態変更　'+db.notices[i].text;
- case 'settings':return modal('初期値・特典',num('price','事前参加費',db.settings.price)+num('max','定員',db.settings.max,1)+num('min','最少催行人数',db.settings.min,1)+select('benefit','10個特典（円）',[500,1000],db.settings.benefit),f=>{if(+f.min>+f.max)throw Error('定員を確認してください');for(let k of Object.keys(f))db.settings[k]=+f[k];return '設定更新'})
+ case 'settings':return modal('初期値・特典',select('payment_method','標準支払い方法',methods,db.settings.payment_method||'cash')+num('price','予約参加費',db.settings.price)+num('max','定員',db.settings.max,1)+num('min','最少催行人数',db.settings.min,1)+select('benefit','10個特典（円）',[500,1000],db.settings.benefit),f=>{if(+f.min>+f.max)throw Error('定員を確認してください');for(let k of Object.keys(f))db.settings[k]=k==='payment_method'?f[k]:+f[k];return '設定更新'})
  }
 }
 async function execute(fn){
