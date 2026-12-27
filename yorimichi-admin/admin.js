@@ -117,7 +117,7 @@ function edit(e,dup){
  modal(newItem?'イベントを作成':'イベントを編集',field('title','イベント名',e.title)+
  '<div class="form">'+field('iso','開催日',e.iso,'date')+select('kind','カテゴリー',cats.map((c,i)=>[i,c]),e.kind)+field('start','開始',start,'time')+field('end','終了',end,'time')+'</div>'+
  field('place','会場',e.place)+'<label>紹介文<textarea name="desc" required maxlength="700">'+esc(e.desc)+'</textarea></label>'+field('items','持ち物',e.items||'特になし')+
- '<div class="form">'+num('price','予約参加料金（円）',e.price)+select('payment_method','支払い方法',methods,e.payment_method||s.payment_method||'cash')+select('door','当日参加（＋500円）',['可','不可'],e.door?'可':'不可')+num('min','最少催行人数',e.min,1,999)+num('max','定員',e.max,1,999)+num('guests','同伴上限',e.guests,0,99)+select('insurance','保険',['任意加入','取り扱いなし','全員加入・料金込み','全員加入・別途'],e.insurance)+select('level','運動強度',['なし','軽め','中','高'],e.level)+select('c','写真',['体育館','海辺','ヨガ','コーヒー'].map((v,i)=>[i,v]),e.c)+select('desk','受付スタッフに共有',['無効','有効'],e.desk)+select('state','公開状態',['下書き','予約公開','公開','中止'],newItem?'下書き':e.state)+field('release','公開日時（日本時間）',e.release,'datetime-local','')+'</div><small>「公開」で一般画面に掲載します。中止にしても送金・返金は発生しません。</small>',f=>{
+ '<div class="form">'+num('price','事前申込料金（円）',e.price)+select('payment_method','支払い方法',methods,e.payment_method||s.payment_method||'cash')+select('door','当日申込（事前申込料金＋500円）',['可','不可'],e.door?'可':'不可')+num('min','最少催行人数',e.min,1,999)+num('max','定員',e.max,1,999)+num('guests','同伴上限',e.guests,0,99)+select('insurance','保険',['任意加入','取り扱いなし','全員加入・料金込み','全員加入・別途'],e.insurance)+select('level','運動強度',['なし','軽め','中','高'],e.level)+select('c','写真',['体育館','海辺','ヨガ','コーヒー'].map((v,i)=>[i,v]),e.c)+select('desk','受付スタッフに共有',['無効','有効'],e.desk)+select('state','公開状態',['下書き','予約公開','公開','中止'],newItem?'下書き':e.state)+field('release','公開日時（日本時間）',e.release,'datetime-local','')+'</div><small>「公開」で一般画面に掲載します。中止にしても送金・返金は発生しません。</small>',f=>{
  if(!f.title.trim()||!f.place.trim()||f.start>=f.end||+f.min>+f.max||(!newItem&&count(e)>+f.max))throw Error('名称・会場・開始終了時刻・定員を確認してください。');
  if(f.state==='予約公開'&&(!f.release||f.release>=f.iso+'T'+f.start))throw Error('開始より前の公開日時を指定してください。');
  if(!newItem&&e.rows.length&&f.payment_method!==(e.payment_method||'cash'))throw Error('予約履歴があるイベントの支払い方法は変更できません。');
@@ -157,7 +157,7 @@ function content(){
  case 8:return panel('ホームのお知らせ',btn('news','新規作成','primary')+db.notices.map((n,i)=>row(esc(n.text),pill(n.live?'掲載中':'非公開')+btn('toggle:'+i,n.live?'非公開にする':'掲載する'))).join(''));
  case 9:return analysis();
 
- case 11:return (can("defaults")?panel('初期値・特典',btn('settings','設定を編集')+'<p>標準支払い方法：'+esc(db.settings.payment_method==='online'?'事前オンライン決済（準備中）':'現地現金払い')+'<br>新規イベント　'+yen(db.settings.price)+' ／ 定員 '+Number(db.settings.max)+'人 ／ 最少 '+Number(db.settings.min)+'人</p>10個特典 '+yen(db.settings.benefit)):'')+(can('logs')?panel('操作履歴（直近300件）',db.logs.map(([d,id,t])=>row(esc(d)+'　'+esc(id),esc(t))).join('')):'')
+ case 11:return (can("defaults")?panel('初期値・特典',btn('settings','設定を編集')+'<p>標準支払い方法：'+esc(db.settings.payment_method==='online'?'事前オンライン決済（準備中）':'現地現金払い')+'<br>事前申込料金　'+yen(db.settings.price)+' ／ 定員 '+Number(db.settings.max)+'人 ／ 最少 '+Number(db.settings.min)+'人</p>10個特典 '+yen(db.settings.benefit)):'')+(can('logs')?panel('操作履歴（直近300件）',db.logs.map(([d,id,t])=>row(esc(d)+'　'+esc(id),esc(t))).join('')):'')
  }
 }
 function render(){
@@ -223,7 +223,7 @@ async function run(command){
  return modal(p?label(id):item.name,num('amount','増減（消費はマイナス）',0,-item[k])+field('reason','理由'),f=>{item[k]+=+f.amount;return (p?id:item.name)+' '+f.amount+' '+f.reason})}
  case 'news':return modal('お知らせを作成',field('text','一般画面の掲載文'),f=>{db.notices.unshift({text:f.text,live:false});return 'お知らせ作成'});
  case 'toggle':db.notices[i].live=!db.notices[i].live;return '掲載状態変更　'+db.notices[i].text;
- case 'settings':return modal('初期値・特典',select('payment_method','標準支払い方法',methods,db.settings.payment_method||'cash')+num('price','予約参加費',db.settings.price)+num('max','定員',db.settings.max,1)+num('min','最少催行人数',db.settings.min,1)+select('benefit','10個特典（円）',[500,1000],db.settings.benefit),f=>{if(+f.min>+f.max)throw Error('定員を確認してください');for(let k of Object.keys(f))db.settings[k]=k==='payment_method'?f[k]:+f[k];return '設定更新'})
+ case 'settings':return modal('初期値・特典',select('payment_method','標準支払い方法',methods,db.settings.payment_method||'cash')+num('price','事前申込料金',db.settings.price)+num('max','定員',db.settings.max,1)+num('min','最少催行人数',db.settings.min,1)+select('benefit','10個特典（円）',[500,1000],db.settings.benefit),f=>{if(+f.min>+f.max)throw Error('定員を確認してください');for(let k of Object.keys(f))db.settings[k]=k==='payment_method'?f[k]:+f[k];return '設定更新'})
  }
 }
 async function execute(fn){
