@@ -37,7 +37,7 @@
       const card=document.createElement('a');
       card.id='portalMeasurementCard';
       card.className='card service';
-      card.href='measurement-card.html';
+      card.href='measurement-card.html?v=r8-512';
       card.innerHTML='<div><div class="tag">測定結果</div><h3>測定カルテ</h3><p>イベントなどで測定した結果と、これまでの変化を確認できます。</p></div><div class="arrow">→</div>';
       grid.appendChild(card);
     }catch(e){console.warn('portal contextual UI:',e)}

@@ -26,11 +26,11 @@ function modal(title,body,job,submit='保存する'){
 dlg.onclose=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null;task=null};
 const cats=['ウェルネス','スポーツ','ラーニング','アウトドア','エクスペアリアンス','フード'];
 let sb,subject,pendingCheck;
-const label=id=>{const p=db.people.find(x=>x.id===id);return p?'８LABO ID '+String(p.lab).padStart(4,'0')+(p.name?'　'+p.name:''):'登録なし'};
+const label=id=>{const p=db.people.find(x=>x.id===id);return p?'８LABO ID '+String(p.lab).padStart(5,'0')+(p.name?'　'+p.name:''):'登録なし'};
 const portal='../';
 function gate(message){
  user=null;db=null;if(dlg.open)dlg.close();
- root.innerHTML=`<main class="panel login"><img src="https://8labo.github.io/yorimichi.app.demo/assets/logo.png" alt="よりみち同好会"><h1>８LABO 管理</h1><p>${esc(message)}</p><a href="../">公式アプリへ</a> <a href="../staff.html">管理メニュー</a></main>`
+ root.innerHTML=`<main class="panel login"><img src="https://8labo.github.io/yorimichi.app.demo/assets/logo.png" alt="よりみち同好会"><h1>８LABO 管理</h1><p>${esc(message)}</p><a href="../">公式アプリへ</a> <a href="../staff.html?v=r8-512">管理メニュー</a></main>`
 }
 async function call(op,body={}){
  const {data:{session}}=await sb.auth.getSession();
@@ -145,14 +145,14 @@ function content(){
  case 7:return panel('特典・付与履歴','<p>10個で '+yen(db.settings.benefit)+' 分。受付時に1個付与します。</p>'+db.people.map(p=>row(esc(label(p.id))+'　'+p.points+' 個',btn('points:'+p.id,'調整'))).join(''));
  case 8:return panel('ホームのお知らせ',btn('news','新規作成','primary')+db.notices.map((n,i)=>row(esc(n.text),pill(n.live?'掲載中':'非公開')+btn('toggle:'+i,n.live?'非公開にする':'掲載する'))).join(''));
  case 9:return analysis();
- case 10:return panel('８LABO 共通権限','<p><a href="../portal-admin.html">会員にスタッフの役割を割り当てる →</a></p><p><a href="../yorimichi-permissions.html">役割別の操作権限を設定する →</a></p><p><a href="../office-accounts.html">事務局アカウント管理へ →</a></p>')
+ case 10:return panel('８LABO 共通権限','<p><a href="../portal-admin.html?v=r8-512">会員にスタッフの役割を割り当てる →</a></p><p><a href="../yorimichi-permissions.html?v=r8-512">役割別の操作権限を設定する →</a></p><p><a href="../office-accounts.html">事務局アカウント管理へ →</a></p>')
  case 11:return (can("defaults")?panel('初期値・特典',btn('settings','設定を編集')+'<p>新規イベント　'+yen(db.settings.price)+' ／ 定員 '+Number(db.settings.max)+'人 ／ 最少 '+Number(db.settings.min)+'人</p>10個特典 '+yen(db.settings.benefit)):'')+(can('logs')?panel('操作履歴（直近300件）',db.logs.map(([d,id,t])=>row(esc(d)+'　'+esc(id),esc(t))).join('')):'')
  }
 }
 function render(){
  syncEvent();
  if(!rights[user.role].includes(tab))throw Error('操作権限がありません');
- root.innerHTML=`<div class="shell"><aside><img src="https://8labo.github.io/yorimichi.app.demo/assets/logo.png" alt="よりみち同好会"><nav>${rights[user.role].map(i=>`<button data-action="tab:${i}" class="${i===tab?'active':''}"><span>${String(i+1).padStart(2,'0')}</span>${titles[i]}</button>`).join('')}</nav></aside><main><header><div>${pill(roles[user.role])}　${esc(user.id)}</div><div class="actions"><a href="../staff.html">８LABO 管理</a><a href="https://8labo.github.io/yorimichi.app.demo/" target="_blank" rel="noopener">一般画面 ↗</a>${btn('logout','ログアウト')}</div></header><div class="eyebrow">YORIMICHI　／　運営管理</div><div class="row"><h1>${titles[tab]}</h1>${tab<2?btn('new','＋ イベント作成','primary'):''}</div><p class="sub">８LABO 共通ID連携中　／　よりみち同好会の運営データ</p>${content()}</main></div>`;
+ root.innerHTML=`<div class="shell"><aside><img src="https://8labo.github.io/yorimichi.app.demo/assets/logo.png" alt="よりみち同好会"><nav>${rights[user.role].map(i=>`<button data-action="tab:${i}" class="${i===tab?'active':''}"><span>${String(i+1).padStart(2,'0')}</span>${titles[i]}</button>`).join('')}</nav></aside><main><header><div>${pill(roles[user.role])}　${esc(user.id)}</div><div class="actions"><a href="../staff.html?v=r8-512">８LABO 管理</a><a href="https://8labo.github.io/yorimichi.app.demo/" target="_blank" rel="noopener">一般画面 ↗</a>${btn('logout','ログアウト')}</div></header><div class="eyebrow">YORIMICHI　／　運営管理</div><div class="row"><h1>${titles[tab]}</h1>${tab<2?btn('new','＋ イベント作成','primary'):''}</div><p class="sub">８LABO 共通ID連携中　／　よりみち同好会の運営データ</p>${content()}</main></div>`;
  const nav=$('nav');nav.scrollLeft=$('.active').offsetLeft-30
 }
 function csv(rows){
@@ -165,7 +165,7 @@ function check(id){
  pendingCheck={member:id,event:e.id};return '受付　'+label(id)+' ／ '+e.title
 }
 async function scan(){
- modal('QR受付','<video playsinline muted></video>'+field('code','８LABO ID',''),f=>check(db.people.find(p=>String(p.lab).padStart(4,'0')===f.code.trim().padStart(4,'0'))?.id),'受付する');
+ modal('QR受付','<video playsinline muted></video>'+field('code','８LABO ID',''),f=>check(db.people.find(p=>String(p.lab).padStart(5,'0')===f.code.trim().normalize('NFKC').padStart(5,'0'))?.id),'受付する');
  const v=$('video');
  try{
  if(!window.BarcodeDetector)throw Error();
